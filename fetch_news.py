@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""抓取前一天的国内/国际新闻，生成候选列表。"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+import time
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import feedparser
+import requests
+from bs4 import BeautifulSoup
+
+ROOT = Path(__file__).resolve().parent
+BASE = "https://www.chinanews.com.cn"
+SCROLL = BASE + "/scroll-news/news{page}.html"
+RSS = {
+    "domestic": [
+        BASE + "/rss/china.xml",
+        BASE + "/rss/finance.xml",
+        BASE + "/rss/society.xml",
+        BASE + "/rss/importnews.xml",
+    ],
+    "international": [BASE + "/rss/world.xml"],
+}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
+ALLOWED_LABELS = {"时政", "国际", "财经", "社会", "教育", "文化", "湾区", "一带一路", "理论", "健康"}
+BLOCKED_LABELS = {"视频", "图片", "体育", "娱乐"}
+CN_TZ = dt.timezone(dt.timedelta(hours=8))
+
+
+def target_date(override: str | None = None) -> dt.date:
+    if override:
+        return dt.date.fromisoformat(override)
+    return (dt.datetime.now(CN_TZ) - dt.timedelta(days=1)).date()
+
+
+def year_for(day: dt.date, month: int) -> int:
+    if day.month == 1 and month == 12:
+        return day.year - 1
+    if day.month == 12 and month == 1:
+        return day.year + 1
+    return day.year
+
+
+def normalize(text: str) -> str:
+    return re.sub(r"\s+", "", text or "").strip()
+
+
+def clean_summary(text: str) -> str:
+    text = re.sub(r"^[\s\u3000]*(?:中新社|中新网|新华社)?\s*[\u4e00-\u9fa5]{0,8}\s*\d{1,2}月\d{1,2}日电[，, ]?", "", text)
+    text = re.sub(r"[（(](?:记者|通讯员)[^）)]{0,30}[）)]", "", text)
+    text = re.sub(r"^[\s\u3000]*(?:央视网消息|新华社消息|中新网消息)[：:]?", "", text)
+    text = re.sub(r"[（(]完[）)]", "", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip(" \u3000")
+
+
+def fetch_scroll(day: dt.date, max_pages: int = 45) -> list[dict]:
+    items: list[dict] = []
+    seen: set[str] = set()
+    older_seen = False
+    for page in range(1, max_pages + 1):
+        try:
+            r = requests.get(SCROLL.format(page=page), headers=HEADERS, timeout=15)
+            r.raise_for_status()
+            r.encoding = "utf-8"
+        except Exception as exc:
+            print(f"[scroll] page {page} failed: {exc}", file=sys.stderr)
+            break
+        soup = BeautifulSoup(r.text, "lxml")
+        lis = soup.select("div.content_list li")
+        if not lis:
+            break
+        page_has_target = False
+        for li in lis:
+            a = li.select_one("div.dd_bt a")
+            tm = li.select_one("div.dd_time")
+            lm = li.select_one("div.dd_lm")
+            if not (a and tm and lm):
+                continue
+            title = a.get_text(strip=True)
+            label = lm.get_text(strip=True).strip("[]")
+            raw_time = tm.get_text(strip=True)
+            m = re.search(r"(\d{1,2})-(\d{1,2})\s+(\d{2}:\d{2})", raw_time)
+            if not m or not title:
+                continue
+            month, dom, hm = int(m.group(1)), int(m.group(2)), m.group(3)
+            try:
+                pub = dt.date(year_for(day, month), month, dom)
+            except ValueError:
+                continue
+            if pub > day:
+                continue
+            if pub < day:
+                older_seen = True
+                continue
+            page_has_target = True
+            if label in BLOCKED_LABELS or label not in ALLOWED_LABELS:
+                continue
+            key = normalize(title)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            href = urllib.parse.urljoin(BASE, a.get("href", ""))
+            section = "international" if label == "国际" or "/gj/" in href else "domestic"
+            items.append({
+                "title": title,
+                "url": href,
+                "label": label,
+                "section": section,
+                "time": f"{hm}",
+                "source": "中国新闻网",
+                "summary": "",
+            })
+        if older_seen and not page_has_target:
+            break
+        time.sleep(0.1)
+    return items
+
+
+def fetch_rss(day: dt.date) -> list[dict]:
+    items: list[dict] = []
+    for section, feeds in RSS.items():
+        for url in feeds:
+            try:
+                parsed = feedparser.parse(url, agent=HEADERS["User-Agent"])
+            except Exception as exc:
+                print(f"[rss] {url} failed: {exc}", file=sys.stderr)
+                continue
+            for entry in parsed.entries[:80]:
+                tp = getattr(entry, "published_parsed", None) or getattr(entry, "updated_parsed", None)
+                if not tp:
+                    continue
+                pub = dt.date(*tp[:3])
+                if pub != day:
+                    continue
+                title = (entry.get("title") or "").strip()
+                link = (entry.get("link") or "").strip()
+                if not title or not link:
+                    continue
+                raw = entry.get("summary") or ""
+                summary = clean_summary(BeautifulSoup(raw, "lxml").get_text(" "))
+                items.append({
+                    "title": title,
+                    "url": link,
+                    "label": "国际" if section == "international" else "时政",
+                    "section": section,
+                    "time": "",
+                    "source": "中国新闻网",
+                    "summary": summary,
+                })
+    return items
+
+
+def enrich(item: dict) -> dict:
+    if len(item.get("summary", "")) >= 60:
+        return item
+    try:
+        r = requests.get(item["url"], headers=HEADERS, timeout=12)
+        r.raise_for_status()
+        r.encoding = "utf-8"
+        soup = BeautifulSoup(r.text, "lxml")
+        body = soup.select_one("div.left_zw") or soup.select_one("div.content_desc")
+        if not body:
+            return item
+        paras = [clean_summary(p.get_text(" ", strip=True)) for p in body.select("p")]
+        paras = [p for p in paras if len(p) > 15 and not p.startswith("图为")]
+        buf = ""
+        for p in paras:
+            if len(buf) + len(p) > 260:
+                break
+            buf += p + " "
+        if buf.strip():
+            item["summary"] = buf.strip()
+    except Exception as exc:
+        print(f"[article] {item['url']} failed: {exc}", file=sys.stderr)
+    time.sleep(0.05)
+    return item
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--date", help="目标日期 YYYY-MM-DD，默认前一天")
+    ap.add_argument("--max-candidates", type=int, default=80)
+    args = ap.parse_args()
+    day = target_date(args.date)
+
+    items = fetch_scroll(day)
+    print(f"[fetch] scroll items: {len(items)}")
+    items.extend(fetch_rss(day))
+    print(f"[fetch] after rss: {len(items)}")
+
+    dedup: dict[str, dict] = {}
+    for it in items:
+        key = normalize(it["title"])[:14]
+        if key and key not in dedup:
+            dedup[key] = it
+    items = list(dedup.values())[: args.max_candidates]
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [pool.submit(enrich, it) for it in items]
+        for f in as_completed(futures):
+            f.result()
+
+    items = [it for it in items if len(it.get("summary", "")) >= 45]
+    items.sort(key=lambda x: (x["section"] != "international", x.get("time", "")))
+    out = ROOT / "data" / day.isoformat() / "candidates.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({
+        "date": day.isoformat(),
+        "generated_at": dt.datetime.now(CN_TZ).isoformat(timespec="seconds"),
+        "items": items,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[fetch] usable {len(items)} items -> {out}")
+    return 0 if items else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

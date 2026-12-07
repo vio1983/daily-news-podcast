@@ -1,0 +1,26 @@
+{
+  "target_minutes": 10,
+  "tolerance_minutes": 0.75,
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+8%",
+  "pause_seconds": 0.6,
+  "max_items": 14,
+  "min_items": 8,
+  "timezone": "Asia/Shanghai",
+  "ximalaya": {
+    "mode": "browser",
+    "app_key": "",
+    "app_secret": "",
+    "server_auth_static_key": "",
+    "access_token": "",
+    "refresh_token": "",
+    "device_id": "news-audio-bot-001",
+    "client_os_type": 4,
+    "album_id": "",
+    "album_name": "每日新闻",
+    "api_base": "https://api.ximalaya.com",
+    "upload_path": "/track/upload",
+    "create_track_path": "/track/create",
+    "cookie_file": ""
+  }
+}

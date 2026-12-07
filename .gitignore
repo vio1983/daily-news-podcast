@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+config/ximalaya_cookies.json
+config.json
+data/
+audio/
+logs/
+pending/
+voice_samples/
+dist/
+*.mp3
