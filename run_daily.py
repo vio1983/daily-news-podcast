@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parent
 CN_TZ = dt.timezone(dt.timedelta(hours=8))
 STEPS = ["fetch_news.py", "build_script.py", "synthesize.py", "publish.py"]
 
+# 计划任务里 stdout 被重定向到文件时默认用 GBK，打印子进程输出会抛 UnicodeEncodeError。
+# 这里强制 UTF-8 且遇到无法编码的字符不中断，避免整条流水线因日志打印而失败。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()

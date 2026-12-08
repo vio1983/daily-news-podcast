@@ -1,0 +1,3 @@
+# cmd.exe 只认 CRLF；纯 LF 会把整个 bat 当成一行解析并挂死
+*.bat text eol=crlf
+*.cmd text eol=crlf

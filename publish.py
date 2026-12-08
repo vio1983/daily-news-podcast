@@ -16,6 +16,8 @@ from pathlib import Path
 
 import requests
 
+import naming
+
 ROOT = Path(__file__).resolve().parent
 CN_TZ = dt.timezone(dt.timedelta(hours=8))
 
@@ -75,11 +77,12 @@ def publish_api(manifest: dict, cfg: dict) -> dict:
     missing = [k for k in ("app_key", "app_secret", "album_id") if not x.get(k)]
     if missing:
         return to_queue(manifest, x, f"API 凭据缺失: {', '.join(missing)}")
-    title = f"每日新闻速览 {manifest['date']}"
+    day_date = dt.date.fromisoformat(manifest["date"])
+    title = naming.episode_title(day_date, cfg)
     extra = {
         "album_id": x["album_id"],
         "track_title": title,
-        "track_intro": f"国内{manifest.get('domestic_count', 0)}条、国际{manifest.get('international_count', 0)}条，时长约{round(manifest.get('duration_seconds', 0)/60)}分钟。",
+        "track_intro": naming.episode_desc(day_date, manifest, cfg),
         "duration": int(manifest.get("duration_seconds", 0)),
     }
     params = common_params(x, extra)
@@ -156,9 +159,9 @@ def publish_browser(manifest: dict, cfg: dict) -> dict:
         return to_queue(manifest, x, "浏览器模式需要 playwright，请先安装")
 
     day = manifest["date"]
-    title = f"每日新闻速览 {day}"
-    desc = (f"国内{manifest.get('domestic_count', 0)}条、国际{manifest.get('international_count', 0)}条；"
-            f"时长约{round(manifest.get('duration_seconds', 0) / 60)}分钟。")
+    day_date = dt.date.fromisoformat(day)
+    title = naming.episode_title(day_date, cfg)
+    desc = naming.episode_desc(day_date, manifest, cfg)
     try:
         proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
         launch = {"headless": True}
@@ -188,10 +191,45 @@ def publish_browser(manifest: dict, cfg: dict) -> dict:
                 dump_page(page, day)
                 raise RuntimeError("等待上传完成超时")
 
-            album_name = x.get("album_name") or "每日新闻"
+            album_names = [x.get("album_name") or "每日新闻"]
+            for alias in (x.get("album_aliases") or []):
+                if alias and alias not in album_names:
+                    album_names.append(alias)
             fr.locator('button[aria-label="选择专辑"]').first.click()
             page.wait_for_timeout(800)
-            fr.get_by_text(album_name, exact=True).first.click()
+            picked = None
+            for name in album_names:
+                for loc in (fr.get_by_text(name, exact=True), fr.locator(f'text={name}')):
+                    if loc.count():
+                        try:
+                            loc.first.click(timeout=4000)
+                            picked = name
+                            break
+                        except Exception:
+                            continue
+                if picked:
+                    break
+            if not picked:
+                # 再用搜索框兜底
+                box = fr.locator('input[placeholder="搜索你想要找的专辑"]').first
+                for name in album_names:
+                    if not box.count():
+                        break
+                    box.fill(name)
+                    page.wait_for_timeout(1800)
+                    for loc in (fr.get_by_text(name, exact=True), fr.locator(f'text={name}')):
+                        if loc.count():
+                            try:
+                                loc.first.click(timeout=4000)
+                                picked = name
+                                break
+                            except Exception:
+                                continue
+                    if picked:
+                        break
+            if not picked:
+                raise RuntimeError(f"专辑下拉里找不到 {album_names}，专辑列表可能尚未同步")
+            print(f"[publish] 已选专辑: {picked}", flush=True)
             page.wait_for_timeout(1000)
 
             fr.locator('input[placeholder="请输入声音标题"]').first.fill(title)
@@ -210,10 +248,8 @@ def publish_browser(manifest: dict, cfg: dict) -> dict:
             desc_loc = fr.locator("textarea:visible").first
             if desc_loc.count():
                 desc_loc.fill(desc)
-            elif fr.child_frames:
-                editor = fr.child_frames[0]
-                editor.locator("body").click()
-                page.keyboard.insert_text(desc)
+            else:
+                print("[publish] 简介输入框不可见，跳过填写简介（不影响发布）", flush=True)
             cb = fr.locator('input[type=checkbox]').first
             if cb.count() and not cb.is_checked():
                 cb.check()
@@ -243,6 +279,9 @@ def publish_browser(manifest: dict, cfg: dict) -> dict:
                   "published_at": dt.datetime.now(CN_TZ).isoformat(timespec="seconds")}
     except Exception as exc:
         return to_queue(manifest, x, f"浏览器上传失败: {exc}")
+    (ROOT / "pending" / day).mkdir(parents=True, exist_ok=True)
+    (ROOT / "pending" / day / "status.json").write_text(
+        json.dumps(status, ensure_ascii=False, indent=2), encoding="utf-8")
     print("[publish] published via browser")
     return status
 
@@ -255,6 +294,19 @@ def main() -> int:
     day = (dt.date.fromisoformat(args.date) if args.date
            else (dt.datetime.now(CN_TZ) - dt.timedelta(days=1)).date())
     manifest = json.loads((ROOT / "data" / day.isoformat() / "manifest.json").read_text(encoding="utf-8"))
+
+    # 幂等保护：同一期已经发布成功过就跳过，避免定时任务重跑/兜底补跑导致重复上架
+    prev_path = ROOT / "pending" / day.isoformat() / "status.json"
+    if prev_path.exists():
+        try:
+            prev = json.loads(prev_path.read_text(encoding="utf-8"))
+            if prev.get("status") == "published" or prev.get("verified") is True:
+                print(f"[publish] already published at {prev.get('published_at', '?')}, skip")
+                print(json.dumps(prev, ensure_ascii=False))
+                return 0
+        except Exception:
+            pass
+
     mode = cfg["ximalaya"].get("mode", "queue")
     if mode == "api":
         status = publish_api(manifest, cfg)

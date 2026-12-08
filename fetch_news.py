@@ -31,6 +31,9 @@ RSS = {
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
 ALLOWED_LABELS = {"时政", "国际", "财经", "社会", "教育", "文化", "湾区", "一带一路", "理论", "健康"}
 BLOCKED_LABELS = {"视频", "图片", "体育", "娱乐"}
+DSKB_BASE = "https://mdaily.hangzhou.com.cn/dskb/{y}/{m:02d}/{d:02d}/"
+DSKB_BOARDS = ("中国新闻", "很短很新鲜", "财经新闻", "国际新闻", "世界新闻", "浙江新闻")
+DSKB_SKIP_TITLES = ("天气预报", "开奖公告", "彩票", "本报地址")
 CN_TZ = dt.timezone(dt.timedelta(hours=8))
 
 
@@ -158,6 +161,103 @@ def fetch_rss(day: dt.date) -> list[dict]:
     return items
 
 
+def load_source_config() -> dict:
+    try:
+        return json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def fetch_dskb(day: dt.date, cfg: dict) -> list[dict]:
+    """都市快报数字报（杭州网）：按版面过滤，只取全国性/国际性版面。"""
+    scfg = cfg.get("dskb", {})
+    if not scfg.get("enabled", True):
+        return []
+    boards = tuple(scfg.get("boards", DSKB_BOARDS))
+    max_items = int(scfg.get("max_items", 25))
+    base = DSKB_BASE.format(y=day.year, m=day.month, d=day.day)
+    page = f"article_list_{day.year}{day.month:02d}{day.day:02d}.html"
+    try:
+        r = requests.get(base + page, headers=HEADERS, timeout=15)
+        if r.status_code != 200:
+            print(f"[dskb] list {r.status_code} for {day}", file=sys.stderr)
+            return []
+        r.encoding = "utf-8"
+    except Exception as exc:
+        print(f"[dskb] list failed: {exc}", file=sys.stderr)
+        return []
+
+    soup = BeautifulSoup(r.text, "lxml")
+    picked: list[dict] = []
+    board = ""
+    for el in soup.select("div.title, a[href*=article_detail]"):
+        if el.name == "div":
+            board = el.get_text(" ", strip=True)
+            continue
+        title = el.get_text(" ", strip=True)
+        href = el.get("href", "")
+        if not title or not href or not any(b in board for b in boards):
+            continue
+        if any(k in title for k in DSKB_SKIP_TITLES):
+            continue
+        international = "很短很新鲜" in board or "国际" in board or "世界" in board
+        picked.append({
+            "title": re.sub(r"\s+", " ", title).strip(),
+            "url": urllib.parse.urljoin(base, href),
+            "board": re.sub(r"^第[A-Za-z]?\d+版\s*[：:]?\s*", "", board).strip(),
+            "label": "国际" if international else ("财经" if "财经" in board else "时政"),
+            "section": "international" if international else "domestic",
+            "time": "",
+            "source": "都市快报",
+            "summary": "",
+        })
+        if len(picked) >= max_items:
+            break
+    print(f"[dskb] {len(picked)} articles from allowed boards")
+    return picked
+
+
+def trim_sentences(text: str, limit: int = 260) -> str:
+    """按整句累积到 limit 以内，避免把半句话念出来。"""
+    sents = [s for s in re.split(r"(?<=[。！？])", text) if s.strip()]
+    if not sents:
+        return text[:limit]
+    out = ""
+    for s in sents:
+        if len(out) + len(s) > limit:
+            break
+        out += s
+    if len(out) < 80:
+        out = sents[0][:limit]
+    return out.strip()
+
+
+def clean_dskb_body(text: str) -> str:
+    """去掉记者/通讯员署名、图片方位说明，并在句末截断，避免念出半句话。"""
+    text = re.sub(r"(?:摄\s*)?记者\s*[\u4e00-\u9fa5]{2,4}|通讯员\s*[\u4e00-\u9fa5]{2,4}", "", text)
+    text = re.sub(r"[（(][^）)]{0,12}[左右][）)]", "", text)
+    text = re.sub(r"全文如下[：:]?", "", text)
+    text = re.sub(r"\s{2,}", " ", text).strip(" ，,、")
+    if len(text) > 260:
+        text = trim_sentences(text, 260)
+    return text
+
+
+def enrich_dskb(item: dict) -> dict:
+    try:
+        r = requests.get(item["url"], headers=HEADERS, timeout=12)
+        r.raise_for_status()
+        r.encoding = "utf-8"
+        soup = BeautifulSoup(r.text, "lxml")
+        body = soup.select_one("div.content")
+        if body:
+            item["summary"] = clean_dskb_body(re.sub(r"\s+", " ", body.get_text(" ", strip=True)))
+    except Exception as exc:
+        print(f"[dskb] article {item['url']} failed: {exc}", file=sys.stderr)
+    time.sleep(0.05)
+    return item
+
+
 def enrich(item: dict) -> dict:
     if len(item.get("summary", "")) >= 60:
         return item
@@ -187,24 +287,42 @@ def enrich(item: dict) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", help="目标日期 YYYY-MM-DD，默认前一天")
-    ap.add_argument("--max-candidates", type=int, default=80)
+    ap.add_argument("--max-candidates", type=int, default=120)
     args = ap.parse_args()
     day = target_date(args.date)
+    cfg = load_source_config()
 
-    items = fetch_scroll(day)
-    print(f"[fetch] scroll items: {len(items)}")
-    items.extend(fetch_rss(day))
-    print(f"[fetch] after rss: {len(items)}")
+    cn_cfg = cfg.get("chinanews", {})
+    dskb = fetch_dskb(day, cfg)
+    if cn_cfg.get("enabled", True):
+        items = fetch_scroll(day)
+        print(f"[fetch] scroll items: {len(items)}")
+        items.extend(fetch_rss(day))
+        print(f"[fetch] after rss: {len(items)}")
+        items.extend(dskb)
+    else:
+        print("[fetch] chinanews disabled (dskb only)")
+        items = list(dskb)
+        if not items and cn_cfg.get("fallback_if_dskb_empty", True):
+            print("[fetch] dskb empty -> fallback to chinanews", file=sys.stderr)
+            items = fetch_scroll(day)
+            items.extend(fetch_rss(day))
+    print(f"[fetch] total raw: {len(items)}")
 
     dedup: dict[str, dict] = {}
     for it in items:
         key = normalize(it["title"])[:14]
         if key and key not in dedup:
             dedup[key] = it
-    items = list(dedup.values())[: args.max_candidates]
+    all_items = list(dedup.values())
+    # 数字报是补充源，放到截断前列，避免被中新网候选挤掉
+    dskb_items = [x for x in all_items if x.get("source") == "都市快报"]
+    other_items = [x for x in all_items if x.get("source") != "都市快报"]
+    items = (dskb_items + other_items)[: args.max_candidates]
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        futures = [pool.submit(enrich, it) for it in items]
+        futures = [pool.submit(enrich_dskb if it.get("source") == "都市快报" else enrich, it)
+                   for it in items]
         for f in as_completed(futures):
             f.result()
 

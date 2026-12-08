@@ -14,6 +14,8 @@ import edge_tts
 import imageio_ffmpeg
 from mutagen.mp3 import MP3
 
+import naming
+
 ROOT = Path(__file__).resolve().parent
 CN_TZ = dt.timezone(dt.timedelta(hours=8))
 
@@ -26,7 +28,7 @@ def duration(path: Path) -> float:
     return float(MP3(str(path)).info.length)
 
 
-async def synth_all(segments: list[dict], folder: Path, voice: str, rate: str) -> None:
+async def synth_all(segments: list[dict], folder: Path, voice: str, rate: str, pitch: str = "+0Hz") -> None:
     sem = asyncio.Semaphore(4)
 
     async def one(seg: dict) -> None:
@@ -34,7 +36,7 @@ async def synth_all(segments: list[dict], folder: Path, voice: str, rate: str) -
         if out.exists() and out.stat().st_size > 1000:
             return
         async with sem:
-            comm = edge_tts.Communicate(seg["text"], voice=voice, rate=rate)
+            comm = edge_tts.Communicate(seg["text"], voice=voice, rate=rate, pitch=pitch)
             await comm.save(str(out))
         print(f"[tts] {seg['id']:03d} {len(seg['text'])} chars", flush=True)
 
@@ -64,68 +66,7 @@ def assemble(selected: list[dict], folder: Path, silence: Path, ffmpeg: str, out
     subprocess.run(cmd, check=True)
 
 
-def choose_segments(segments: list[dict], folder: Path, cfg: dict) -> list[dict]:
-    fixed = [s for s in segments if s["kind"] != "news"]
-    news = [s for s in segments if s["kind"] == "news"]
-    for s in segments:
-        s["_dur"] = duration(folder / f"seg_{s['id']:03d}.mp3")
-    base = sum(s["_dur"] for s in fixed)
-    pause = float(cfg.get("pause_seconds", 0.6))
-    target = float(cfg.get("target_minutes", 10)) * 60
-    tol = float(cfg.get("tolerance_minutes", 0.75)) * 60
-    low, high = target - tol, target + tol
-    min_items = int(cfg.get("min_items", 8))
-
-    dom = [s for s in news if s["section"] == "domestic"]
-    intl = [s for s in news if s["section"] == "international"]
-
-    def total(sel: list[dict]) -> float:
-        return base + sum(s["_dur"] for s in sel) + pause * (len(fixed) + len(sel) - 1)
-
-    chosen: list[dict] = []
-    di = ii = 0
-    dom_budget = (target - base) * 0.55
-    intl_budget = (target - base) * 0.45
-    dsum = isum = 0.0
-    while di < len(dom) or ii < len(intl):
-        added = False
-        if di < len(dom) and dsum <= dom_budget:
-            chosen.append(dom[di]); dsum += dom[di]["_dur"]; di += 1; added = True
-        if ii < len(intl) and isum <= intl_budget:
-            chosen.append(intl[ii]); isum += intl[ii]["_dur"]; ii += 1; added = True
-        if not added:
-            break
-    if total(chosen) < low:
-        for s in news:
-            if s not in chosen and total(chosen) + s["_dur"] + pause <= high:
-                chosen.append(s)
-            if total(chosen) >= low:
-                break
-    if total(chosen) < low and len(chosen) < min_items:
-        for s in news:
-            if s not in chosen:
-                chosen.append(s)
-            if total(chosen) >= low:
-                break
-    while total(chosen) > high and len(chosen) > min_items:
-        removable = [s for s in reversed(chosen) if s["kind"] == "news"]
-        if not removable:
-            break
-        # 优先删掉数量较多的一侧，保持国内/国际平衡
-        dc = sum(1 for s in chosen if s["section"] == "domestic")
-        ic = sum(1 for s in chosen if s["section"] == "international")
-        pool = [s for s in removable if s["section"] == ("domestic" if dc >= ic else "international")]
-        chosen.remove((pool or removable)[0])
-
-    order = {s["id"]: i for i, s in enumerate(segments)}
-    chosen.sort(key=lambda s: order[s["id"]])
-    intro = [s for s in fixed if s["kind"] == "intro"]
-    dom_header = [s for s in fixed if s["kind"] == "header" and s["section"] == "domestic"]
-    intl_header = [s for s in fixed if s["kind"] == "header" and s["section"] == "international"]
-    outro = [s for s in fixed if s["kind"] == "outro"]
-    news_dom = [s for s in chosen if s["kind"] == "news" and s["section"] == "domestic"]
-    news_intl = [s for s in chosen if s["kind"] == "news" and s["section"] == "international"]
-    return intro + dom_header + news_dom + intl_header + news_intl + outro
+# 去掉时长限制：不再按目标时长裁剪，main() 直接按脚本顺序播出全部段落
 
 
 def main() -> int:
@@ -141,21 +82,27 @@ def main() -> int:
     seg_folder = folder / "segments"
     seg_folder.mkdir(parents=True, exist_ok=True)
 
-    asyncio.run(synth_all(segments, seg_folder, cfg.get("voice", "zh-CN-YunxiNeural"), cfg.get("rate", "+8%")))
+    asyncio.run(synth_all(
+        segments, seg_folder,
+        cfg.get("voice", "zh-CN-YunxiNeural"),
+        cfg.get("rate", "+8%"),
+        cfg.get("pitch", "+0Hz"),
+    ))
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     silence = make_silence(seg_folder, float(cfg.get("pause_seconds", 0.6)), ffmpeg)
-    selected = choose_segments(segments, seg_folder, cfg)
+    selected = list(segments)
 
     out_dir = ROOT / "audio"
     out_dir.mkdir(exist_ok=True)
-    out = out_dir / f"{day.isoformat()}_每日新闻速览.mp3"
+    out = naming.audio_file(day, cfg)
     assemble(selected, seg_folder, silence, ffmpeg, out)
     seconds = duration(out)
     tags = MP3(str(out))
     if tags.tags is None:
         tags.add_tags()
-    tags.tags.title = f"每日新闻速览 {day.isoformat()}"
-    tags.tags.artist = "每日新闻速览"
+    tags.tags.title = naming.episode_title(day, cfg)
+    tags.tags.artist = naming.album_name(cfg)
+    tags.tags.album = naming.album_name(cfg)
     tags.save()
 
     manifest = {
@@ -170,9 +117,6 @@ def main() -> int:
     }
     (folder / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[audio] {out} duration={seconds:.1f}s items={manifest['news_count']}")
-    target = float(cfg.get("target_minutes", 10)) * 60
-    if abs(seconds - target) > float(cfg.get("tolerance_minutes", 0.75)) * 60:
-        print(f"[warn] duration {seconds:.1f}s outside target {target:.0f}s", file=sys.stderr)
     return 0
 
 

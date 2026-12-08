@@ -1,12 +1,30 @@
 {
-  "target_minutes": 10,
-  "tolerance_minutes": 0.75,
   "voice": "zh-CN-YunyangNeural",
-  "rate": "+8%",
+  "rate": "-4%",
+  "pitch": "+0Hz",
   "pause_seconds": 0.6,
-  "max_items": 14,
-  "min_items": 8,
+  "max_items": 15,
   "timezone": "Asia/Shanghai",
+  "weather": {
+    "enabled": true,
+    "city": "杭州"
+  },
+  "chinanews": {
+    "enabled": true,
+    "fallback_if_dskb_empty": true
+  },
+  "dskb": {
+    "enabled": true,
+    "boards": [
+      "中国新闻",
+      "很短很新鲜",
+      "财经新闻",
+      "国际新闻",
+      "世界新闻",
+      "浙江新闻"
+    ],
+    "max_items": 25
+  },
   "ximalaya": {
     "mode": "browser",
     "app_key": "",
@@ -17,7 +35,13 @@
     "device_id": "news-audio-bot-001",
     "client_os_type": 4,
     "album_id": "",
-    "album_name": "每日新闻",
+    "album_name": "杭州每日新闻",
+    "album_aliases": [
+      "杭州本地生活播报",
+      "每日新闻"
+    ],
+    "album_description": "每天早上六点更新一档杭州每日新闻。\n\n内容包括：杭州当日天气；杭州本地新鲜事，覆盖教育、健康、生活服务与城市动态；还有一组「很短很新鲜」的国际短讯。\n\n素材来自都市快报数字报，精编约 15 条，十分钟左右听完，适合通勤、早餐、洗漱时收听。",
+    "title_template": "{name} {month}月{day}日（{week}）",
     "api_base": "https://api.ximalaya.com",
     "upload_path": "/track/upload",
     "create_track_path": "/track/create",

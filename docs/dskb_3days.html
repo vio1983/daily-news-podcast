@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>都市快报数字报 · 三天版面与内容清单</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6eb;--txt:#1f2329;--sub:#6b7280;--accent:#2563eb;--accent-soft:#eff4ff;--tag:#0f766e;--tagbg:#e6f5f2;--warn:#b45309;--warnbg:#fff7e6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 26px 14px;position:sticky;top:0;z-index:20}
+h1{margin:0 0 4px;font-size:19px}
+.meta{color:var(--sub);font-size:12.5px}
+.toolbar{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{border:1px solid var(--line);background:#fff;color:var(--txt);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:13px}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.primary:hover{opacity:.9;color:#fff}
+input[type=search]{border:1px solid var(--line);border-radius:6px;padding:6px 10px;width:220px;font-size:13px;outline:none}
+main{padding:20px 26px 150px;max-width:1080px;margin:0 auto}
+.daynav{display:flex;gap:8px;margin-bottom:18px}
+.daynav a{padding:6px 14px;background:var(--card);border:1px solid var(--line);border-radius:20px;text-decoration:none;color:var(--txt);font-size:13px}
+.daynav a:hover{border-color:var(--accent);color:var(--accent)}
+section.day{margin-bottom:34px;scroll-margin-top:150px}
+.dayhead{display:flex;align-items:baseline;gap:12px;margin:0 0 12px}
+.dayhead h2{margin:0;font-size:16px}
+.dayhead span{color:var(--sub);font-size:12.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.board{background:var(--card);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.board.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
+.bhead{display:flex;align-items:center;gap:9px;padding:10px 12px;background:#fafbfc;border-bottom:1px solid var(--line);cursor:pointer}
+.bhead input{width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+.bname{font-weight:600;flex:1;font-size:13.5px}
+.cnt{color:var(--sub);font-size:12px;white-space:nowrap}
+.tag{font-size:11px;padding:1px 7px;border-radius:10px;white-space:nowrap}
+.tag.in{background:var(--tagbg);color:var(--tag)}
+.tag.out{background:#f1f2f4;color:var(--sub)}
+ul{list-style:none;margin:0;padding:6px 0}
+li{display:flex;gap:8px;align-items:flex-start;padding:5px 12px;font-size:13px;border-top:1px dashed #f0f1f3}
+li:first-child{border-top:0}
+li input{width:14px;height:14px;margin-top:3px;accent-color:var(--accent);cursor:pointer;flex:none}
+li a{color:var(--txt);text-decoration:none;flex:1}
+li a:hover{color:var(--accent);text-decoration:underline}
+li.skip a{color:var(--sub);font-style:italic}
+li.skip::after{content:"非新闻";color:var(--warn);background:var(--warnbg);font-size:10px;padding:0 5px;border-radius:8px;white-space:nowrap;margin-top:2px}
+li.hide{display:none}
+.summary{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 26px;z-index:30;box-shadow:0 -4px 16px rgba(0,0,0,.05)}
+.srow{display:flex;gap:20px;align-items:center;flex-wrap:wrap;max-width:1080px;margin:0 auto}
+.stat{font-size:13px}.stat b{color:var(--accent);font-size:16px}
+.spacer{flex:1}
+.hint{font-size:12px;color:var(--sub);margin-top:6px;max-width:1080px;margin-left:auto;margin-right:auto}
+#out{margin-top:8px;max-width:1080px;margin-left:auto;margin-right:auto;display:none}
+#out textarea{width:100%;height:120px;border:1px solid var(--line);border-radius:6px;padding:8px;font:12px/1.5 Consolas,monospace;resize:vertical}
+</style>
+</head>
+<body>
+<header>
+  <h1>都市快报数字报 · 三天版面与内容清单</h1>
+  <div class="meta">来源 mdaily.hangzhou.com.cn/dskb ｜ 勾选后点「复制选择结果」，把结果发给我即可更新流水线白名单</div>
+  <div class="toolbar">
+    <button class="primary" onclick="resetDefault()">恢复当前配置</button>
+    <button onclick="selectAll()">全选</button>
+    <button onclick="clearAll()">清空</button>
+    <button onclick="toggleNonNews()">显示/隐藏非新闻</button>
+    <input type="search" id="q" placeholder="搜索标题关键词…" oninput="doFilter()">
+    <button class="primary" onclick="copyOut()">复制选择结果</button>
+  </div>
+</header>
+<main>
+  <div class="daynav" id="daynav"></div>
+  <div id="content"></div>
+</main>
+<div class="summary">
+  <div class="srow">
+    <div class="stat">已选版面 <b id="sBoard">0</b> 个</div>
+    <div class="stat">已选条目 <b id="sItem">0</b> 条</div>
+    <div class="stat">覆盖 <b id="sDay">0</b> 期</div>
+    <div class="spacer"></div>
+    <span class="meta" id="boardsPreview"></span>
+  </div>
+  <div class="hint">绿色「已接入」= 当前流水线白名单内的版面；勾选框按版面或单条新闻均可，选择结果会写成 config.json 的 dskb.boards 建议值。</div>
+  <div id="out"><textarea id="outText" readonly></textarea><div class="hint">已生成，若未自动复制请手动全选上面文本复制。</div></div>
+</div>
+<script>
+const DATA = [{"date": "2026-12-05", "boards": [{"raw": "第A01版：都市快报", "name": "都市快报", "items": [{"title": "杭州市区天气预报", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A0118.html", "skip": true}]}, {"raw": "第A02版：中国新闻", "name": "中国新闻", "items": [{"title": "中国军队陆海空多型装备集中亮相航展", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A021.html", "skip": false}, {"title": "个人折价出售闲置物品 无需缴纳个税", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A027.html", "skip": false}]}, {"raw": "第A03版：杭州新闻", "name": "杭州新闻", "items": [{"title": "深入学习贯彻党的二十届五中全会精神 持之以恒推进全面从严治党", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A031.html", "skip": false}]}, {"raw": "第A04版：杭州新闻", "name": "杭州新闻", "items": [{"title": "“中餐”入遗82个子项目，唯一一个餐具类是天竺筷", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A041.html", "skip": false}, {"title": "小学每周一天“无作业日” 初中每周一天“半小时作业日”", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A046.html", "skip": false}]}, {"raw": "第A05版：热线新闻", "name": "热线新闻", "items": [{"title": "5位盲人师傅都有了新去处", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A051.html", "skip": false}, {"title": "义乌人在美国地铁上丢了背包，在美国出差的临安人捡到了", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A055.html", "skip": false}]}, {"raw": "第A06版：北高峰观察", "name": "北高峰观察", "items": [{"title": "微短剧正在经历一场深刻的“成人礼”", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A061.html", "skip": false}, {"title": "福利彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A067.html", "skip": true}, {"title": "福利彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A068.html", "skip": true}, {"title": "福利彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A069.html", "skip": true}]}, {"raw": "第A07版：住媒体", "name": "住媒体", "items": [{"title": "断供两年多的申花板块 首宗不限价宅地挂牌出让", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A071.html", "skip": false}, {"title": "楼市问答", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A073.html", "skip": false}, {"title": "可全额提取本人每月缴存的公积金", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A074.html", "skip": false}, {"title": "临安区890套公租房启动预登记", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A075.html", "skip": false}]}, {"raw": "第A08版：天气与生活", "name": "天气与生活", "items": [{"title": "明天冲击30℃", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A081.html", "skip": false}, {"title": "草木界的“万能宝藏” 紫苏全身都是宝贝", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A083.html", "skip": false}, {"title": "积分商城好礼兑换周六送喜剧演出票 周日送方回春堂阿胶四物膏", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A086.html", "skip": false}, {"title": "本报地址", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205A088.html", "skip": true}]}, {"raw": "第B01版：橙柿悦读", "name": "橙柿悦读", "items": [{"title": "听诺贝尔文学奖得主聊李白 聊一个法国人如何走进唐诗", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B011.html", "skip": false}, {"title": "听北大历史系教授谈大宋之变", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B014.html", "skip": false}, {"title": "从葱岭出发，认识千年亚欧文明", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B016.html", "skip": false}]}, {"raw": "第B02版：很短很新鲜", "name": "很短很新鲜", "items": [{"title": "俄罗斯核研究中心发生“紧急情况”致5人死亡", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B021.html", "skip": false}, {"title": "美国探月器的轮子被偷了", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B023.html", "skip": false}, {"title": "AI破解风险导致加密资产价格暴跌", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B026.html", "skip": false}, {"title": "叙利亚证实海军司令在沙特执行联合训练项目时身亡", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B027.html", "skip": false}]}, {"raw": "第B03版：很短很新鲜", "name": "很短很新鲜", "items": [{"title": "韩国男子扬言炸毁AI公司总部遭警方搜查", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B031.html", "skip": false}, {"title": "韩国征兵机构建议取消亚运会金牌得主免兵役资格", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B033.html", "skip": false}, {"title": "美国参议员证实美国曾介入乌克兰政变", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B035.html", "skip": false}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B037.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B038.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B039.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0310.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0311.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0312.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0313.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0314.html", "skip": true}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0315.html", "skip": true}]}, {"raw": "第B04版：狮子少年", "name": "狮子少年", "items": [{"title": "周末跟着狮子一起出门走走", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B041.html", "skip": false}, {"title": "小记者活动播报", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B042.html", "skip": false}, {"title": "小记者深度体验马术和高尔夫运动", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B043.html", "skip": false}, {"title": "狮子亲子观剧团打卡《洄游》收官演出", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B045.html", "skip": false}, {"title": "环西湖一周轻毅行", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B047.html", "skip": false}, {"title": "走进浙江省气象大楼", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B049.html", "skip": false}]}, {"raw": "第B05版：狮子少年", "name": "狮子少年", "items": [{"title": "狮子小记者优秀作品选登", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B051.html", "skip": false}]}, {"raw": "第B06版：狮子少年", "name": "狮子少年", "items": [{"title": "狮子小记者优秀作品选登", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B061.html", "skip": false}]}, {"raw": "第B07版：大家健康", "name": "大家健康", "items": [{"title": "周胜陵中医师用独创“横针术”和“周氏老郎中膏药”治疗痛症 一两次就能见分晓", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B071.html", "skip": false}, {"title": "中医学博士梁玮钰：便秘有多种类型，找准病机才好治", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B073.html", "skip": false}, {"title": "大家健康", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B075.html", "skip": false}, {"title": "侯育国副主任中医师：治疗前列腺增生需清热利湿、补肾固本", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B076.html", "skip": false}]}, {"raw": "第B08版：橙柿生活家", "name": "橙柿生活家", "items": [{"title": "来佩琦直播间给日常加点仪式感", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B081.html", "skip": false}, {"title": "干野山参活动火热进行中", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0812.html", "skip": false}, {"title": "欢迎来线下橙柿家旗舰店逛逛", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/05/article_detail_2_20261205B0818.html", "skip": false}]}]}, {"date": "2026-12-06", "boards": [{"raw": "第A01版：都市快报", "name": "都市快报", "items": [{"title": "火车东站 地铁站名", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A011.html", "skip": false}, {"title": "西溪干塘 上演“浑水摸鱼”", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A014.html", "skip": false}, {"title": "“凌晨4点多就开始了，根本扫不完……” 昨天的杭城，属于“落叶金”", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A016.html", "skip": false}, {"title": "发现枪支弹药 直接拨打110举报", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0111.html", "skip": false}, {"title": "预售票房 已经破亿", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0113.html", "skip": false}, {"title": "杭州市区天气预报", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0116.html", "skip": true}]}, {"raw": "第A02版：中国新闻", "name": "中国新闻", "items": [{"title": "沈海高速吉坑隧道着火事故致26人死亡", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A021.html", "skip": false}, {"title": "探索延长义务教育年限 把孩子身心健康放在前所未有重要位置", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A023.html", "skip": false}, {"title": "天问二号 首次成功开展小行星采样", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A024.html", "skip": false}, {"title": "国内航线燃油附加费昨起上调", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A026.html", "skip": false}, {"title": "全球最快高铁列车CR450即将量产", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A027.html", "skip": false}]}, {"raw": "第A03版：热线新闻", "name": "热线新闻", "items": [{"title": "小伙夜骑路过复兴大桥被细线勒脖", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A031.html", "skip": false}, {"title": "浙江严打涉枪涉爆等违法犯罪", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A034.html", "skip": false}]}, {"raw": "第A04版：杭州新闻", "name": "杭州新闻", "items": [{"title": "“达夫客厅”正式启用", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A041.html", "skip": false}, {"title": "“火车东站”地铁站名 竟是杭州“老市长”苏东坡写的", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A043.html", "skip": false}, {"title": "“杭州政协夜学堂” 迎来100期", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A046.html", "skip": false}, {"title": "12月9日1600个岗位等你来", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A047.html", "skip": false}, {"title": "福彩", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A049.html", "skip": false}]}, {"raw": "第A05版：财经新闻", "name": "财经新闻", "items": [{"title": "吃货“吃出”两家中国500强", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A051.html", "skip": false}, {"title": "“光年造物”科技 出行体验", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A053.html", "skip": false}, {"title": "分类广告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A055.html", "skip": false}]}, {"raw": "第A06版：很短很新鲜", "name": "很短很新鲜", "items": [{"title": "拍下经典桌面壁纸的摄影师 上个月去世了", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A061.html", "skip": false}, {"title": "泽连斯基：俄核科研机构 弹药生产设施爆炸与乌无关", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A063.html", "skip": false}, {"title": "特朗普宣布新任白宫新闻秘书", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A064.html", "skip": false}, {"title": "42岁华人厨师在纽约地铁遭袭9天后去世", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A066.html", "skip": false}, {"title": "体彩足球胜平负", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A068.html", "skip": false}, {"title": "体彩足球任选9场", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A069.html", "skip": false}, {"title": "体彩足球6场半", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0610.html", "skip": false}, {"title": "体彩足球4场", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0611.html", "skip": false}, {"title": "体彩20选5", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0612.html", "skip": false}, {"title": "体彩排列3", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0613.html", "skip": false}, {"title": "体彩排列5", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0614.html", "skip": false}, {"title": "体彩超级大乐透", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A0615.html", "skip": false}]}, {"raw": "第A07版：很短很新鲜", "name": "很短很新鲜", "items": [{"title": "德国归还希腊8000余件考古实物", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A071.html", "skip": false}, {"title": "美军一架F-16在霍尔木兹海峡坠毁 伊朗：是美军打了美军", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A074.html", "skip": false}, {"title": "美国前总统国家安全事务助理 博尔顿获刑6个月", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A076.html", "skip": false}, {"title": "英国法医学生模仿美剧行凶 被判终身监禁", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A078.html", "skip": false}]}, {"raw": "第A08版：天气与生活", "name": "天气与生活", "items": [{"title": "杭州热到破纪录", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A081.html", "skip": false}, {"title": "西溪干塘上演“浑水摸鱼” 活动第一天捕获65斤鱼王", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206A083.html", "skip": false}]}, {"raw": "第B01版：橙柿悦读", "name": "橙柿悦读", "items": [{"title": "诺贝尔文学奖得主勒克莱齐奥 西湖边和杭州读者共话唐诗", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B011.html", "skip": false}, {"title": "烽火戏诸侯、燕垒生、七英俊……网络作家笔下的杭州非遗“撷英”", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B015.html", "skip": false}]}, {"raw": "第B02版：文化新闻", "name": "文化新闻", "items": [{"title": "距离上映还有10天 预售票房已经破亿", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B021.html", "skip": false}, {"title": "五月天两部演唱会电影定档", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B023.html", "skip": false}]}, {"raw": "第B03版：狮子少年", "name": "狮子少年", "items": [{"title": "杭高漂亮女生今年考上浙大读哲学", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B031.html", "skip": false}, {"title": "育才大城北学校举办一年级开放活动 细节里藏着成长惊喜", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B034.html", "skip": false}]}, {"raw": "第B04版：狮子少年", "name": "狮子少年", "items": [{"title": "我家的小小公园", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B041.html", "skip": false}, {"title": "插画狮", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B042.html", "skip": false}, {"title": "家乡的秋天", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B044.html", "skip": false}, {"title": "西瓜的奥秘", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B045.html", "skip": false}]}, {"raw": "第B05版：狮子少年", "name": "狮子少年", "items": [{"title": "野象谷", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B051.html", "skip": false}, {"title": "再把秋天爱一遍", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B052.html", "skip": false}, {"title": "插画狮", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B053.html", "skip": false}, {"title": "数数", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B055.html", "skip": false}]}, {"raw": "第B06版：橙柿生活家", "name": "橙柿生活家", "items": [{"title": "唇蜜首发价开播揭晓，七子面膜买就送", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B061.html", "skip": false}, {"title": "给早餐加一勺好奶 乳糖不耐也能喝", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B065.html", "skip": false}, {"title": "热门款蛋白粉来了", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B068.html", "skip": false}, {"title": "洗头掉一把、发缝悄悄变宽？", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B0610.html", "skip": false}, {"title": "欢迎来线下橙柿家旗舰店逛逛", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B0613.html", "skip": false}]}, {"raw": "第B07版：大家健康", "name": "大家健康", "items": [{"title": "汪玉冠主任中医师：调理好脏腑气机，就能化痰消瘀、解毒散结", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B071.html", "skip": false}, {"title": "刘晓峰副主任中医师：针灸止痛效率高，几针下去，就能四两拨千斤", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B073.html", "skip": false}, {"title": "御医学派传人李阳中医师： 中医治肾衰，除了降肌酐，也要把失眠、乏力、尿频、水肿等问题调理好", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B075.html", "skip": false}]}, {"raw": "第B08版：旅行惠", "name": "旅行惠", "items": [{"title": "云南丽江、泸沽湖晨雾正美 四川攀枝花20℃+，含全餐", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B081.html", "skip": false}, {"title": "报名方式", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B084.html", "skip": false}, {"title": "主打一个“粤来粤好”的好彩头，跟着记者去广东避寒", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/06/article_detail_2_20261206B086.html", "skip": false}]}]}, {"date": "2026-12-07", "boards": [{"raw": "第A01版：都市快报", "name": "都市快报", "items": [{"title": "杭州市区天气预报", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A015.html", "skip": true}]}, {"raw": "第A02版：中国新闻", "name": "中国新闻", "items": [{"title": "央视曝光违规流转的工业废渣", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A021.html", "skip": false}, {"title": "珠海舰，珠海见！", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A023.html", "skip": false}]}, {"raw": "第A03版：橙柿直通车", "name": "橙柿直通车", "items": [{"title": "我希望社区老年食堂就近可及 老旧小区加装电梯更易协商", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A031.html", "skip": false}, {"title": "湖墅新村40幢楼下 每天早晨有摊贩宰杀活鸡", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A034.html", "skip": false}, {"title": "运河小河直街旁 这里的施工工地要建什么？", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A035.html", "skip": false}, {"title": "大树路人行道上 有辆车罩着车衣长期违停", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A037.html", "skip": false}]}, {"raw": "第A04版：热线新闻", "name": "热线新闻", "items": [{"title": "“为了纪念奶奶，我拍西湖10年”", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A041.html", "skip": false}]}, {"raw": "第A05版：热线新闻", "name": "热线新闻", "items": [{"title": "公交杭州动物园站旁的窄道尽头是两米深的明渠", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A051.html", "skip": false}]}, {"raw": "第A06版：杭州新闻", "name": "杭州新闻", "items": [{"title": "“助企纾困”政策解答、装备制造转型、新材料产业发展、健身赛事等 本周将开展多场公益活动", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A061.html", "skip": false}, {"title": "余杭闲林埠老街 昨天有囍", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A064.html", "skip": false}, {"title": "45克重的神器 破解睡眠难题", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A066.html", "skip": false}, {"title": "福利彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A069.html", "skip": true}, {"title": "福利彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A0610.html", "skip": true}, {"title": "福利彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A0611.html", "skip": true}]}, {"raw": "第A07版：浙江新闻", "name": "浙江新闻", "items": [{"title": "舟山一男子抛竿百米救上落海男子", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A071.html", "skip": false}, {"title": "深夜散步，在垃圾桶边捡到一块50克金条……", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A073.html", "skip": false}, {"title": "她把正品吊牌缝到仿品上薅了10万元正品衣服", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A075.html", "skip": false}]}, {"raw": "第A08版：超级科学+", "name": "超级科学+", "items": [{"title": "消防专家解读“停、留、低、跑”逃生四字诀", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A081.html", "skip": false}, {"title": "脚下的土壤，为什么越来越“硬”了？", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A084.html", "skip": false}]}, {"raw": "第A09版：很短很新鲜", "name": "很短很新鲜", "items": [{"title": "美国宇航员在国际空间站 跑步机上跑完了马拉松赛", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A091.html", "skip": false}, {"title": "叙利亚驻土耳其大使馆 关闭14年后重新开放", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A093.html", "skip": false}, {"title": "李在明夫妇正式入住青瓦台总统官邸", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A095.html", "skip": false}, {"title": "美人工智能企业表示 将加快向后量子密码迁移", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A097.html", "skip": false}, {"title": "巴基斯坦矿区恐袭人质已解救 7名恐怖分子全被打死", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A099.html", "skip": false}, {"title": "哈马斯军事负责人死于以军空袭", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A0910.html", "skip": false}, {"title": "积雪覆盖火山", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A0911.html", "skip": false}, {"title": "美国胡德堡军事基地枪击案凶手 被执行死刑", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A0913.html", "skip": false}]}, {"raw": "第A10版：很短很新鲜", "name": "很短很新鲜", "items": [{"title": "俄罗斯“列宁格勒”号 核动力破冰船下水", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A101.html", "skip": false}, {"title": "节日电车披灯迎客", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A103.html", "skip": false}, {"title": "2027年德国预算赤字将超千亿欧元", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A105.html", "skip": false}, {"title": "澳大利亚鲨鱼袭人 一名冲浪者遇难", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A106.html", "skip": false}, {"title": "坠毁美军F-16战机或为己方误击", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A109.html", "skip": false}, {"title": "驻冲绳美军士兵涉嫌酒驾被捕", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A1010.html", "skip": false}, {"title": "扎波罗热核电站恢复外部供电", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A1011.html", "skip": false}, {"title": "日本防卫相妻子驾车撞伤2人", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A1013.html", "skip": false}]}, {"raw": "第A11版：健康真好", "name": "健康真好", "items": [{"title": "杭州市妇女儿童医疗集团 产儿一体化闭环救治撑起生命希望", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A111.html", "skip": false}, {"title": "奶油蛋糕引发“螨虫过敏”？", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A113.html", "skip": false}, {"title": "39岁女子手抖端鱼汤险烫家人", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A116.html", "skip": false}]}, {"raw": "第A12版：狮子教育", "name": "狮子教育", "items": [{"title": "周一开始，不再统一要求7:40前到校 根据孩子的睡眠需求和通勤距离，灵活规划到校时间", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A121.html", "skip": false}, {"title": "上周末杭州转塘涌入大批高颜值考生", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A122.html", "skip": false}]}, {"raw": "第A13版：玩转大杭州", "name": "玩转大杭州", "items": [{"title": "这位摄影圈“老法师”拍了家乡桐庐50年", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A131.html", "skip": false}]}, {"raw": "第A14版：财经新闻", "name": "财经新闻", "items": [{"title": "青洲把“平行空间”做成了节能生意", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A141.html", "skip": false}, {"title": "创新积分纳入授信依据 500万贷款投向轻资产科技企业", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A143.html", "skip": false}, {"title": "体育彩票开奖公告", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A144.html", "skip": true}]}, {"raw": "第A15版：橙柿生活家", "name": "橙柿生活家", "items": [{"title": "建德草莓尝鲜啦", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A151.html", "skip": false}, {"title": "风靡法国的取暖器 89元起", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A155.html", "skip": false}, {"title": "临平这款冬日限定奶奶牌紧俏货卖火了", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A159.html", "skip": false}, {"title": "有了青堤菜刀切菜变得很省力", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A1512.html", "skip": false}, {"title": "欢迎来线下橙柿家旗舰店逛逛", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A1514.html", "skip": false}]}, {"raw": "第A16版：天气与生活", "name": "天气与生活", "items": [{"title": "31.1℃杭州在12月首次破30℃", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A161.html", "skip": false}, {"title": "他小时候在西湖边看人写字爱上了书法 他3年写下20万字记录“50后”的人生轨迹", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A165.html", "skip": false}, {"title": "本报地址", "url": "https://mdaily.hangzhou.com.cn/dskb/2026/12/07/article_detail_2_20261207A168.html", "skip": true}]}]}];
+const ALLOWED = ["中国新闻", "很短很新鲜", "财经新闻", "国际新闻", "世界新闻", "浙江新闻"];
+const state = {};
+let hideNonNews = false;
+
+function key(d,i,j){return d+'-'+i+'-'+j}
+function init(){
+  DATA.forEach((day,di)=>{
+    day.boards.forEach((b,bi)=>{
+      b.items.forEach((it,ii)=>{
+        state[key(di,bi,ii)] = (ALLOWED.indexOf(b.name)>=0) && !it.skip;
+      });
+    });
+  });
+  render();
+}
+function render(){
+  const nav=document.getElementById('daynav'); nav.innerHTML='';
+  DATA.forEach((day,di)=>{
+    const a=document.createElement('a'); a.href='#d'+di; a.textContent=day.date;
+    nav.appendChild(a);
+  });
+  const c=document.getElementById('content'); c.innerHTML='';
+  DATA.forEach((day,di)=>{
+    const sec=document.createElement('section'); sec.className='day'; sec.id='d'+di;
+    const total=day.boards.reduce((s,b)=>s+b.items.length,0);
+    sec.innerHTML='<div class="dayhead"><h2>'+day.date+'</h2><span>'+day.boards.length+' 个版面 · '+total+' 条标题</span></div>';
+    const grid=document.createElement('div'); grid.className='grid';
+    day.boards.forEach((b,bi)=>{
+      const div=document.createElement('div'); div.className='board'; div.id='b'+di+'-'+bi;
+      const inWhite=ALLOWED.indexOf(b.name)>=0;
+      let h='<div class="bhead"><input type="checkbox" id="h'+di+'-'+bi+'" onchange="toggleBoard('+di+','+bi+',this.checked)">'+
+            '<span class="bname">'+esc(b.raw)+'</span>'+
+            '<span class="tag '+(inWhite?'in':'out')+'">'+(inWhite?'已接入':'未接入')+'</span>'+
+            '<span class="cnt">'+b.items.length+' 条</span></div><ul>';
+      b.items.forEach((it,ii)=>{
+        const k=key(di,bi,ii);
+        h+='<li class="'+(it.skip?'skip':'')+'" id="l'+k+'"><input type="checkbox" id="c'+k+'" '+(state[k]?'checked':'')+' onchange="setItem(\''+k+'\',this.checked)">'+
+           '<a href="'+esc(it.url)+'" target="_blank" rel="noopener">'+esc(it.title)+'</a></li>';
+      });
+      h+='</ul>'; div.innerHTML=h; grid.appendChild(div);
+      syncBoard(di,bi);
+    });
+    sec.appendChild(grid); c.appendChild(sec);
+  });
+  refresh(); doFilter();
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function syncBoard(di,bi){
+  const b=DATA[di].boards[bi];
+  const on=b.items.some((it,ii)=>state[key(di,bi,ii)]);
+  const all=b.items.every((it,ii)=>state[key(di,bi,ii)]);
+  const h=document.getElementById('h'+di+'-'+bi);
+  if(h){h.checked=all; h.indeterminate=on&&!all;}
+  const box=document.getElementById('b'+di+'-'+bi);
+  if(box) box.className='board'+(on?' on':'');
+}
+function toggleBoard(di,bi,v){
+  DATA[di].boards[bi].items.forEach((it,ii)=>{
+    const k=key(di,bi,ii); state[k]=v&&!(hideNonNews&&it.skip);
+    const c=document.getElementById('c'+k); if(c)c.checked=state[k];
+  });
+  syncBoard(di,bi); refresh();
+}
+function setItem(k,v){state[k]=v; const di=+k.split('-')[0],bi=+k.split('-')[1]; syncBoard(di,bi); refresh();}
+function selectAll(){DATA.forEach((d,di)=>d.boards.forEach((b,bi)=>toggleBoard(di,bi,true)));}
+function clearAll(){DATA.forEach((d,di)=>d.boards.forEach((b,bi)=>toggleBoard(di,bi,false)));}
+function resetDefault(){init();}
+function toggleNonNews(){hideNonNews=!hideNonNews; doFilter();}
+function doFilter(){
+  const q=document.getElementById('q').value.trim();
+  DATA.forEach((d,di)=>d.boards.forEach((b,bi)=>b.items.forEach((it,ii)=>{
+    const k=key(di,bi,ii); const li=document.getElementById('l'+k); if(!li)return;
+    const match=!q||it.title.indexOf(q)>=0||b.name.indexOf(q)>=0;
+    const nonNews=hideNonNews&&it.skip;
+    li.className=(it.skip?'skip ':'')+((match&&!nonNews)?'':'hide');
+  })));
+}
+function selectedBoards(){
+  const set=new Set();
+  DATA.forEach((d,di)=>d.boards.forEach((b,bi)=>{
+    if(b.items.some((it,ii)=>state[key(di,bi,ii)])) set.add(b.name);
+  }));
+  return Array.from(set);
+}
+function refresh(){
+  let items=0; const days=new Set();
+  DATA.forEach((d,di)=>d.boards.forEach((b,bi)=>b.items.forEach((it,ii)=>{
+    if(state[key(di,bi,ii)]){items++;days.add(di);}
+  })));
+  const bs=selectedBoards();
+  document.getElementById('sBoard').textContent=bs.length;
+  document.getElementById('sItem').textContent=items;
+  document.getElementById('sDay').textContent=days.size;
+  document.getElementById('boardsPreview').textContent=bs.length?('版面：'+bs.join(' / ')):'';
+}
+function copyOut(){
+  const bs=selectedBoards(); let lines=[];
+  lines.push('【建议 dskb.boards】');
+  lines.push(JSON.stringify(bs));
+  lines.push('');
+  lines.push('【已选条目】');
+  DATA.forEach((d,di)=>d.boards.forEach((b,bi)=>b.items.forEach((it,ii)=>{
+    if(state[key(di,bi,ii)]) lines.push(d.date+' | '+b.name+' | '+it.title);
+  })));
+  const txt=lines.join('\n');
+  const ta=document.getElementById('outText'); ta.value=txt;
+  document.getElementById('out').style.display='block';
+  ta.select();
+  try{document.execCommand('copy');}catch(e){}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).catch(()=>{});}
+  ta.selectionStart=ta.selectionEnd=0;
+  window.scrollTo(0,0);
+}
+init();
+</script>
+</body>
+</html>
