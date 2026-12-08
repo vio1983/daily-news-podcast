@@ -61,7 +61,7 @@ cp config.example.json config.json
 - `pending/<date>/`：发布状态。
 - `config/`：浏览器登录态（不提交）。
 - `assets/`：专辑封面源文件与成品。
-- `docs/`：数字报版面清单、喜马拉雅页面结构参考。
+- `docs/SKILL.md`：流水线完整说明（含喜马拉雅页面结构与排错）。
 
 ## 维护脚本（一次性工具）
 
