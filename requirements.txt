@@ -1,4 +1,5 @@
 edge-tts==7.4.2
+azure-cognitiveservices-speech>=1.40
 requests>=2.31
 feedparser>=6.0
 beautifulsoup4>=4.12

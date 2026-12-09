@@ -18,7 +18,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="每日新闻")
     ap.add_argument("--category", default="热点")
-    ap.add_argument("--intro", default="每日国内与国际新闻速览，约10分钟，带你看懂昨天发生的事。")
+    ap.add_argument("--intro", default="每天早上六点更新一档杭州每日新闻，男女双主播轮流播报。杭州当日天气、本地新鲜事覆盖教育、健康、生活服务与城市动态；素材来自都市快报数字报，全文播读、不截断不摘要，条数与时长随当日新闻量而定。")
     args = ap.parse_args()
     proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
     launch = {"headless": True}
@@ -57,7 +57,7 @@ def main() -> int:
         if tag.count():
             tag.click()
             page.wait_for_timeout(600)
-        f.locator("input#customTitle").fill("每日国内外新闻速览，约10分钟")
+        f.locator("input#customTitle").fill("杭州天气＋本地新闻，双主播全文播报")
 
         visible = f.locator("textarea:visible").first
         if visible.count():

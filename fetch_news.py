@@ -217,30 +217,53 @@ def fetch_dskb(day: dt.date, cfg: dict) -> list[dict]:
     return picked
 
 
-def trim_sentences(text: str, limit: int = 260) -> str:
-    """按整句累积到 limit 以内，避免把半句话念出来。"""
-    sents = [s for s in re.split(r"(?<=[。！？])", text) if s.strip()]
-    if not sents:
-        return text[:limit]
-    out = ""
-    for s in sents:
-        if len(out) + len(s) > limit:
-            break
-        out += s
-    if len(out) < 80:
-        out = sents[0][:limit]
-    return out.strip()
+# 文首「栏目 / 眉题 + 记者、通讯员等署名」行的识别规则。
+# 只在正文开始前连续剔除，正文里出现的「记者」等字样一律保留。
+BYLINE_LEAD = re.compile(
+    r"^(?:记者|通讯员|特约记者|见习记者|实习生|摄影|摄像|"
+    r"讲述人|口述|整理|采写|撰文|编辑|责编|统筹|校对|来源|栏目|版面)"
+)
+SENTENCE_END = "。！？；!?;"
+
+
+def _is_head_line(line: str) -> bool:
+    """判断是否为正文开始前的栏目 / 眉题行或记者、通讯员署名行。"""
+    compact = re.sub(r"\s+", "", line)
+    if not compact:
+        return True
+    # 带句末标点的行一定是正文，不再参与头部识别
+    if any(ch in line for ch in SENTENCE_END):
+        return False
+    # 署名行：含「（记者 XXX）」「通讯员 A B C」等多姓名形式
+    if len(compact) <= 40 and (BYLINE_LEAD.match(compact)
+                               or re.fullmatch(r"[（(](?:记者|通讯员|摄影)[^）)]{0,30}[）)]", compact)):
+        return True
+    # 无句读的短行视为栏目名 / 眉题（如「班主任日记」「狮子热点关注」）
+    if len(compact) <= 30 and not any(ch in line for ch in "，,、：:"):
+        return True
+    return False
 
 
 def clean_dskb_body(text: str) -> str:
-    """去掉记者/通讯员署名、图片方位说明，并在句末截断，避免念出半句话。"""
-    text = re.sub(r"(?:摄\s*)?记者\s*[\u4e00-\u9fa5]{2,4}|通讯员\s*[\u4e00-\u9fa5]{2,4}", "", text)
-    text = re.sub(r"[（(][^）)]{0,12}[左右][）)]", "", text)
-    text = re.sub(r"全文如下[：:]?", "", text)
-    text = re.sub(r"\s{2,}", " ", text).strip(" ，,、")
-    if len(text) > 260:
-        text = trim_sentences(text, 260)
-    return text
+    """去掉文首栏目名与记者/通讯员署名，完整保留正文全部段落，不截断、不摘要。
+
+    text 按原文段落用换行分隔。只有正文开始之前的连续头部行会被剔除，
+    一旦遇到第一行正文立即停止，之后所有段落一律原样保留（含小标题、短段落）。
+    """
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln]
+    i = 0
+    while i < len(lines) and i < 8 and _is_head_line(lines[i]):
+        i += 1
+    paras = []
+    for line in lines[i:]:
+        line = re.sub(r"全文如下[：:]?", "", line)
+        line = re.sub(r"[（(]完[）)]", "", line)
+        line = re.sub(r"[（(][^）)]{0,12}[左右][）)]", "", line)  # 图片方位说明
+        line = re.sub(r"\s+", " ", line).strip(" ，,、")
+        if line:
+            paras.append(line)
+    return " ".join(paras)
 
 
 def enrich_dskb(item: dict) -> dict:
@@ -251,7 +274,16 @@ def enrich_dskb(item: dict) -> dict:
         soup = BeautifulSoup(r.text, "lxml")
         body = soup.select_one("div.content")
         if body:
-            item["summary"] = clean_dskb_body(re.sub(r"\s+", " ", body.get_text(" ", strip=True)))
+            # 逐段读取原文段落，用换行保留段落边界供文首署名识别；
+            # 不按字数截断、不摘要、不丢弃任何正文段落。
+            paras = [re.sub(r"\s+", " ", p.get_text(" ", strip=True)).strip()
+                     for p in body.select("p")]
+            if not any(paras):
+                paras = [body.get_text("\n", strip=True)]
+            text = "\n".join(p for p in paras if p)
+            cleaned = clean_dskb_body(text)
+            if cleaned:
+                item["summary"] = cleaned
     except Exception as exc:
         print(f"[dskb] article {item['url']} failed: {exc}", file=sys.stderr)
     time.sleep(0.05)
@@ -259,25 +291,19 @@ def enrich_dskb(item: dict) -> dict:
 
 
 def enrich(item: dict) -> dict:
-    if len(item.get("summary", "")) >= 60:
-        return item
+    """抓取正文全文；RSS 自带的摘要只作为抓不到正文时的兜底。"""
     try:
         r = requests.get(item["url"], headers=HEADERS, timeout=12)
         r.raise_for_status()
         r.encoding = "utf-8"
         soup = BeautifulSoup(r.text, "lxml")
         body = soup.select_one("div.left_zw") or soup.select_one("div.content_desc")
-        if not body:
-            return item
-        paras = [clean_summary(p.get_text(" ", strip=True)) for p in body.select("p")]
-        paras = [p for p in paras if len(p) > 15 and not p.startswith("图为")]
-        buf = ""
-        for p in paras:
-            if len(buf) + len(p) > 260:
-                break
-            buf += p + " "
-        if buf.strip():
-            item["summary"] = buf.strip()
+        if body:
+            paras = [clean_summary(p.get_text(" ", strip=True)) for p in body.select("p")]
+            # 只跳过空段与图注，短段落、小标题同样保留，不按字数截断
+            paras = [p.strip() for p in paras if p.strip() and not p.startswith("图为")]
+            if paras:
+                item["summary"] = " ".join(paras)
     except Exception as exc:
         print(f"[article] {item['url']} failed: {exc}", file=sys.stderr)
     time.sleep(0.05)
